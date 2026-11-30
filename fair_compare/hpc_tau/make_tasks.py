@@ -18,16 +18,21 @@ DATA = os.path.join(HERE, "..", "..", "data")
 GROUPS = ["cox_trace", "general_trace", "hyper_traces_arr", "mixed_trace",
           "quasi_hyper_traces_arr_fixed"]
 
-# (cores, time limit) per method and size.  Rough, from the n=20 runs on one
-# trace (PhFit 324 CPU-s, SPEM-Fit ~2300 CPU-s per setup, Okamura CF1 21 s,
-# Okamura general PH ~2100 CPU-s per start), scaled up for n=50/70 with margin.
-# Adjust after the first wave (sacct shows the real elapsed times).
+# (cores, time limit, memory) per method and size.  Rough, from the n=20 runs
+# on one trace (PhFit 324 CPU-s, SPEM-Fit ~2300 CPU-s per setup, Okamura CF1
+# 21 s, Okamura general PH ~2100 CPU-s per start), scaled up for n=50/70 with
+# margin.  Adjust after the first wave (sacct shows the real elapsed times).
 RES = {
-    ("phfit", 20): (8, "02:00:00"), ("phfit", 50): (8, "08:00:00"), ("phfit", 70): (8, "16:00:00"),
-    ("spem_paper", 20): (8, "02:00:00"), ("spem_paper", 50): (8, "08:00:00"), ("spem_paper", 70): (8, "16:00:00"),
-    ("spem_free", 20): (8, "02:00:00"), ("spem_free", 50): (8, "08:00:00"), ("spem_free", 70): (8, "16:00:00"),
-    ("okamura_cf1", 20): (1, "01:00:00"), ("okamura_cf1", 50): (1, "06:00:00"), ("okamura_cf1", 70): (1, "12:00:00"),
-    ("okamura_ph", 20): (8, "24:00:00"), ("okamura_ph", 50): (8, "72:00:00"), ("okamura_ph", 70): (8, "72:00:00"),
+    ("phfit", 20): (8, "02:00:00", "8G"), ("phfit", 50): (8, "08:00:00", "12G"),
+    ("phfit", 70): (8, "16:00:00", "16G"),
+    ("spem_paper", 20): (8, "02:00:00", "8G"), ("spem_paper", 50): (8, "08:00:00", "8G"),
+    ("spem_paper", 70): (8, "16:00:00", "8G"),
+    ("spem_free", 20): (8, "02:00:00", "8G"), ("spem_free", 50): (8, "08:00:00", "8G"),
+    ("spem_free", 70): (8, "16:00:00", "8G"),
+    ("okamura_cf1", 20): (1, "01:00:00", "4G"), ("okamura_cf1", 50): (1, "06:00:00", "4G"),
+    ("okamura_cf1", 70): (1, "12:00:00", "4G"),
+    ("okamura_ph", 20): (8, "24:00:00", "8G"), ("okamura_ph", 50): (8, "72:00:00", "8G"),
+    ("okamura_ph", 70): (8, "72:00:00", "8G"),
 }
 
 ARGS = {
@@ -83,10 +88,10 @@ def main():
         name = f"{m}_n{n}"
         with open(os.path.join(a.out, name + ".txt"), "w", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
-        cpus, tl = RES[(m, n)]
-        res_lines.append(f"{name}\t{cpus}\t{tl}\t{len(lines)}")
+        cpus, tl, mem = RES[(m, n)]
+        res_lines.append(f"{name}\t{cpus}\t{tl}\t{mem}\t{len(lines)}")
         total += len(lines)
-        print(f"{name:18s} {len(lines):5d} tasks  {cpus} cores  {tl}")
+        print(f"{name:18s} {len(lines):5d} tasks  {cpus} cores  {tl}  {mem}")
     with open(os.path.join(a.out, "resources.tsv"), "w", newline="\n") as f:
         f.write("\n".join(res_lines) + "\n")
     print(f"total {total} tasks in {a.out}")

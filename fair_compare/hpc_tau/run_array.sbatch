@@ -1,7 +1,8 @@
 #!/bin/bash
-# One array element = one line of $TASKS = one fitting case.
-# Submitted by submit.sh, which sets --array, --cpus-per-task, --time,
-# --partition and exports TASKS, OFFSET, RESULTS.
+# SLURM job script: one array element = one line of $TASKS = one fitting
+# case (one method, one trace, one size).  Submitted by submit.sh, which sets
+# --array (with a %throttle), --cpus-per-task, --time, --mem, --partition and
+# exports TASKS, OFFSET, RESULTS.  Defaults below are overridden by those.
 #SBATCH --job-name=phcompare
 #SBATCH --mem=8G
 #SBATCH --nodes=1
