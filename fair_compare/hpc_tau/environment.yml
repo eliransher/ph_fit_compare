@@ -1,0 +1,29 @@
+# conda environment for the shape-fitting comparison (PhFit, Okamura EM via
+# mapfit, SPEM-Fit) on the TAU HPC (Linux x86_64).
+#
+#   conda env create -f environment.yml
+#   conda activate phcompare
+#
+# R comes from conda-forge as well, so R packages (mapfit) are compiled with
+# the conda compilers listed here; do not also `module load R`.
+name: phcompare
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - pandas
+  - scikit-learn
+  - pip
+  # R + what mapfit needs to build (mapfit and deformula come from CRAN, see setup_tau.sh)
+  - r-base=4.4
+  - r-rcpp
+  - r-matrix
+  - r-r6
+  - compilers        # gcc / g++ for mapfit's C++ and for SPEM-Fit
+  - make
+  - pip:
+      # CPU build of PyTorch (no GPU needed for PhFit)
+      - --extra-index-url https://download.pytorch.org/whl/cpu
+      - torch

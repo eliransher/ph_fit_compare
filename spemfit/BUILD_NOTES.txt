@@ -1,0 +1,29 @@
+SPEM-Fit (Gabor Horvath, 2013) built for Windows. The spemfit binary one level up is a Linux ELF build.
+
+Build (conda env "spemfit": conda-forge gxx_win-64), from the spemfit source directory:
+  E=/c/Users/elira/anaconda3/envs/spemfit; export PATH="$E/Library/bin:$PATH"
+  x86_64-w64-mingw32-g++ -O3 -ffast-math -funroll-loops -msse2 -std=c++0x -fopenmp -static \
+      -o build_win/spemfit.exe trace.cpp spemfit.cpp spemmain.cpp hermap.cpp mixturedensmap.cpp specmap.cpp febmap.cpp
+Statically linked, so spemfit.exe runs without the env on PATH.
+
+Two source fixes:
+  spemmain.cpp       "-outformat=" was compared with substr(0, 8), so the option was always rejected as invalid
+  mixturedensmap.cpp printMatrix (numpy) closed the ")" that every caller closes too, so numpy output did not parse
+
+Example (in PowerShell quote "-orders=4,4", otherwise 4,4 is parsed as an array):
+  spemfit.exe -input=trace.txt -output=map.py -outformat=numpy -states=8 -orders=prog
+  spemfit.exe -input=trace.txt -output=ph.py  -outformat=numpy -states=8 -ph
+Input: one inter-arrival time per line (first field; delimiters space, tab, ';').
+
+Third fix (2026-11-17), k-means initial guess crashed (access violation 0xC0000005) on heavy-tailed traces with many
+branches (e.g. -states=25 -orders=prog, so also -initial=combined): Trace::kmeans spreads the initial centres linearly
+over [min, max], so clusters in the tail are empty -> mean 0/0 = NaN -> the border bisection returned entries.size()
+and read out of bounds.
+  trace.cpp          borders clamped; an empty cluster is re-seeded at its data quantile (centres re-sorted);
+                     at most 1000 Lloyd iterations. Nothing changes when no cluster is empty (verified: identical
+                     output file on erlang_telegraph #3, -orders=12,13 -initial=kmeans).
+  specmap.cpp, hermap.cpp   setInitialGuess: an empty cluster gets the trace mean instead of 0/0.
+spemfit_orig.exe is the build before this fix.
+Note: set OMP_NUM_THREADS explicitly (the default here was 1 thread); OpenMP inside a single run idles at barriers
+(371 s wall / 41 s CPU at -states=6 -orders=prog), so for many runs prefer one single-threaded process per core.
+Note: febmap has no MAP EM step in SPEMFit::refine (PH only); with MAP fitting it returns the initial guess (-inf).

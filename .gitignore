@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.idea/
+.vscode/
+spemfit/build_linux/
+spemfit/build_win/
+fair_compare/results/*/fits/
+fair_compare/results/*/spem_work/
+fair_compare/hpc_tau/tasks/
+fair_compare/hpc_tau/logs/
+fair_compare/logs/
+*.log

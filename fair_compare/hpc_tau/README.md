@@ -1,0 +1,93 @@
+# Running the shape-fitting comparison on the TAU HPC
+
+Equal-starts comparison of **PhFit** (re-implementation, `phfit/`),
+**Okamura EM** (authors' R package `mapfit`, `okamura/`) and
+**SPEM-Fit** (Horváth's C++ code, `spemfit/`) on the trace dataset in
+`data/` (5 groups, 262 traces of 100k samples), at PH sizes
+20, 50 and 70. Driver: `fair_compare/fair_compare.py`.
+
+## What is needed
+
+| Software | Where it comes from |
+|---|---|
+| Python 3.12, numpy, scipy, pandas, scikit-learn | conda env `phcompare` (`environment.yml`) |
+| PyTorch (CPU build) | pip, inside the env |
+| R 4.4 + Rcpp, Matrix, R6 | conda-forge, inside the env |
+| `mapfit`, `deformula` (R) | CRAN, installed by `setup_tau.sh` |
+| g++ with OpenMP | conda `compilers` (or `module load gcc/gcc-12.1.0`) |
+| SPEM-Fit | built from `spemfit/*.cpp` by `build_spemfit.sh` |
+| SLURM | the TAU cluster |
+
+The datasets are in the repository (`data/*.pkl`, ~210 MB).
+
+## TAU access
+
+* You need membership in the "power" group and your TAU username; from off
+  campus connect the GlobalProtect VPN first.
+* `ssh <user>@slurmlogin.tau.ac.il`
+* `check_my_partitions` lists the partitions you may submit to (if it shows
+  nothing, write to hpc@tauex.tau.ac.il).
+
+## One-time setup (login node)
+
+```bash
+git clone https://github.com/eliransher/ph_fit_compare.git
+cd ph_fit_compare
+bash fair_compare/hpc_tau/setup_tau.sh
+```
+
+`setup_tau.sh` uses a conda module if there is one, otherwise installs
+Miniconda into `~/miniconda3`; creates the env; installs `mapfit` from CRAN;
+builds `spemfit/build_linux/spemfit`; and runs a smoke test of every method
+(ends with `setup OK`). If your conda lives elsewhere, set
+`CONDA_SH=/path/to/etc/profile.d/conda.sh` before submitting jobs.
+
+## Running
+
+```bash
+cd fair_compare/hpc_tau
+python make_tasks.py                    # cheap methods, all traces, n=20,50,70
+python make_tasks.py --okamura_ph       # + Okamura general-PH EM on traces 0-9, n=20,50
+PARTITION=<partition> bash submit.sh    # submits every task file as job arrays
+PARTITION=<partition> ONLY=phfit_n20 bash submit.sh   # or one file at a time
+```
+
+Try a single file first (e.g. `ONLY=phfit_n20`), check the elapsed times with
+`sacct -j <jobid> --format=JobID,Elapsed,TotalCPU,State`, and adjust the time
+limits in `make_tasks.py` (`RES`) before the large waves.
+
+Tasks are resumable: a case that was killed (time limit) continues from the
+starts already written to its CSV when the same task is submitted again.
+
+| Task file | What | Starts per case |
+|---|---|---|
+| `phfit_n*` | PhFit, CF1, relative entropy (binned likelihood), batched Adam + L-BFGS | 250 |
+| `spem_paper_n*` | SPEM-Fit as in `EM_runs_paper`: random branch orders, 5 (n=20) or 10 branches of size >= 2, k-means start, 1000 iterations | 250 |
+| `spem_free_n*` | SPEM-Fit, 1-10 branches of size >= 1, random start | 250 |
+| `okamura_cf1_n*` | mapfit CF1 EM; deterministic (internal grid of starts) | 1 |
+| `okamura_ph_n*` | mapfit general-PH EM, random dense starts, raw samples, 5000 iterations | 25 |
+
+Selection is always by the method's own objective (likelihood / PhFit
+distance), never by the evaluation metric.
+
+## Results
+
+Each case writes `fair_compare/results/<group>_<ix>_n<n>/`:
+one CSV per method with every start (own objective, common binned NLL, paper
+metrics vs the trace KDE, corrected EMD/TV, CPU and wall time, iterations,
+convergence), `fits/*.npz` with the fitted parameters, and `report.csv` /
+`curve_best_of_k.csv`.
+
+```bash
+python collect.py        # -> results/all_reports.csv, all_curves.csv, summary.csv
+```
+
+## Timing
+
+Each job gets a fixed number of cores (`--cpus-per-task` from `RES`), BLAS and
+OpenMP are pinned to 1 thread, and parallel runs use exactly that many
+workers. CPU time is recorded per run (SPEM-Fit: the child process'
+user+system time; mapfit: R's own timer; PhFit: the batch's process time
+divided by the number of starts), so compare methods by CPU time. The job log
+records the node's CPU model. Run your own GD method with the same core count
+on the same partition.
