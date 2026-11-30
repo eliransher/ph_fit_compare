@@ -10,3 +10,4 @@ fair_compare/hpc_tau/tasks/
 fair_compare/hpc_tau/logs/
 fair_compare/logs/
 *.log
+fair_compare/hpc_tau/conda_path.sh

@@ -14,7 +14,11 @@ set -euo pipefail
 
 # TAU guide: load modules inside the job, after the #SBATCH lines
 module purge 2>/dev/null || true
-source "${CONDA_SH:-$HOME/miniconda3/etc/profile.d/conda.sh}"
+# conda location written by install.sh; else $CONDA_SH; else the usual places
+if [ -f "$SLURM_SUBMIT_DIR/conda_path.sh" ]; then source "$SLURM_SUBMIT_DIR/conda_path.sh"; fi
+for c in "${CONDA_SH:-}" "$HOME/miniforge3/etc/profile.d/conda.sh" "$HOME/miniconda3/etc/profile.d/conda.sh"; do
+    if [ -n "$c" ] && [ -f "$c" ]; then source "$c"; break; fi
+done
 conda activate phcompare
 
 # one thread per process for BLAS / OpenMP; parallelism comes from the

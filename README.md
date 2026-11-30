@@ -37,8 +37,14 @@ Each file is a pickled NumPy array of shape `(traces, 100000)`.
   `bash fair_compare/hpc_tau/build_spemfit.sh` -> `spemfit/build_linux/spemfit`
   (or set `SPEMFIT=/path/to/spemfit`)
 
-On the TAU HPC, `fair_compare/hpc_tau/setup_tau.sh` installs all of it into
-a conda environment; see `fair_compare/hpc_tau/README.md`.
+`install.sh` installs all of it into a conda environment in one go:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/eliransher/ph_fit_compare/main/install.sh | bash
+```
+
+Running on the TAU HPC: `fair_compare/hpc_tau/README.md`. Picking up the
+work (for a new Claude session): `CLAUDE.md`.
 
 ## Quick start
 

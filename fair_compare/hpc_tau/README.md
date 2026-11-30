@@ -13,7 +13,7 @@ Equal-starts comparison of **PhFit** (re-implementation, `phfit/`),
 | Python 3.12, numpy, scipy, pandas, scikit-learn | conda env `phcompare` (`environment.yml`) |
 | PyTorch (CPU build) | pip, inside the env |
 | R 4.4 + Rcpp, Matrix, R6 | conda-forge, inside the env |
-| `mapfit`, `deformula` (R) | CRAN, installed by `setup_tau.sh` |
+| `mapfit`, `deformula` (R) | CRAN, installed by `install.sh` |
 | g++ with OpenMP | conda `compilers` (or `module load gcc/gcc-12.1.0`) |
 | SPEM-Fit | built from `spemfit/*.cpp` by `build_spemfit.sh` |
 | SLURM | the TAU cluster |
@@ -30,17 +30,17 @@ The datasets are in the repository (`data/*.pkl`, ~210 MB).
 
 ## One-time setup (login node)
 
+One command installs everything (repository, conda env with Python + R +
+compilers, mapfit, SPEM-Fit) and tests every method; it ends with `INSTALL OK`:
+
 ```bash
-git clone https://github.com/eliransher/ph_fit_compare.git
-cd ph_fit_compare
-bash fair_compare/hpc_tau/setup_tau.sh
+curl -fsSL https://raw.githubusercontent.com/eliransher/ph_fit_compare/main/install.sh | bash
 ```
 
-`setup_tau.sh` uses a conda module if there is one, otherwise installs
-Miniconda into `~/miniconda3`; creates the env; installs `mapfit` from CRAN;
-builds `spemfit/build_linux/spemfit`; and runs a smoke test of every method
-(ends with `setup OK`). If your conda lives elsewhere, set
-`CONDA_SH=/path/to/etc/profile.d/conda.sh` before submitting jobs.
+or, inside a clone, `bash install.sh`. It uses an existing conda if there is
+one, else installs Miniforge into `~/miniforge3`, and logs to
+`~/ph_fit_compare_install.log`. It is safe to run again. The job scripts find
+conda through `hpc_tau/conda_path.sh`, which the installer writes.
 
 ## Running
 
