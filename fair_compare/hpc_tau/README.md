@@ -50,7 +50,31 @@ python make_tasks.py                    # cheap methods, all traces, n=20,50,70
 python make_tasks.py --okamura_ph       # + Okamura general-PH EM on traces 0-9, n=20,50
 PARTITION=<partition> bash submit.sh    # submits every task file as job arrays
 PARTITION=<partition> ONLY=phfit_n20 bash submit.sh   # or one file at a time
+DRY_RUN=1 PARTITION=<partition> bash submit.sh        # print the sbatch calls only
 ```
+
+### How the jobs are organised
+
+* `run_array.sbatch` is the SLURM job script. One array element runs one
+  line of a task file, i.e. one method on one trace at one size, on
+  `--cpus-per-task` cores (the 250 starts run in parallel inside the job).
+* `submit.sh` submits one job array per task file (method x size: 14 arrays,
+  3 244 tasks with `--okamura_ph`), with the cores / time / memory from
+  `make_tasks.py`.
+* **Concurrency:** `MAX_RUNNING` (default 1000) caps the number of running
+  jobs over all arrays. Each array gets a `%throttle` proportional to its
+  size (80 for a 262-task array), so the throttles add up to at most 1000.
+  When the short arrays (e.g. `okamura_cf1_*`) finish, give their share to
+  the long ones: `scontrol update JobId=<array job id> ArrayTaskThrottle=<n>`.
+  The cluster's own per-user limits apply on top.
+* Arrays longer than `MAX_ARRAY` (default 1000, SLURM's usual
+  `MaxArraySize`) are split automatically.
+* `collect.sbatch` is queued with `--dependency=afterany:<all arrays>`, so
+  the summary tables are built once everything has ended, also if some tasks
+  failed or hit the time limit.
+* Monitor with `squeue -u $USER`; per-task logs are in `hpc_tau/logs/`;
+  `sacct -j <jobid> --format=JobID,State,Elapsed,TotalCPU,MaxRSS` gives the
+  real run times and memory for tuning `RES` in `make_tasks.py`.
 
 Try a single file first (e.g. `ONLY=phfit_n20`), check the elapsed times with
 `sacct -j <jobid> --format=JobID,Elapsed,TotalCPU,State`, and adjust the time
