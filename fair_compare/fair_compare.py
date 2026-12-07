@@ -336,33 +336,58 @@ def expected_best_of_k(sel, val, k):
 def cmd_report(a):
     rep, cur = build_report(out_dir(a))
     pd.set_option("display.width", 250)
-    print(rep[["method", "variant", "starts_ok", "not_converged", "best_own_paper_W",
-               "best_own_paper_TV", "best_own_paper_maxdev", "best_own_emd", "best_own_tv",
-               "best_own_common_nll", "best_metric_W", "median_paper_W", "cpu_s_per_start",
-               "best_own_structure"]].to_string(index=False))
+    cols = ["method", "variant", "starts_ok", "failed", "not_converged", "best_own_paper_W",
+            "best_own_paper_TV", "best_own_paper_maxdev", "best_own_emd", "best_own_tv",
+            "best_own_common_nll", "best_metric_W", "median_paper_W", "cpu_s_per_start",
+            "best_own_structure"]
+    print(rep.reindex(columns=cols).to_string(index=False))
     print()
-    print(cur.pivot_table(index="k", columns=["method", "variant"], values="E_paper_W").to_string())
+    if len(cur):
+        print(cur.pivot_table(index="k", columns=["method", "variant"], values="E_paper_W").to_string())
 
 
 def build_report(d):
     """Per (method, variant) summary of one results folder; writes report.csv
-    and curve_best_of_k.csv there and returns both tables."""
-    frames = [pd.read_csv(os.path.join(d, f)) for f in sorted(os.listdir(d)) if f.endswith(".csv")
-              and f != "report.csv" and not f.startswith("curve")]
+    and curve_best_of_k.csv there and returns both tables.
+
+    A method whose starts all failed gets a row with starts_ok = 0 (and its
+    failure count) instead of making the whole case fail; an empty or
+    unreadable CSV (e.g. from a killed job) is skipped with a warning."""
+    frames = []
+    for f in sorted(os.listdir(d)):
+        if not f.endswith(".csv") or f == "report.csv" or f.startswith("curve"):
+            continue
+        try:
+            frames.append(pd.read_csv(os.path.join(d, f), on_bad_lines="skip"))
+        except (pd.errors.EmptyDataError, pd.errors.ParserError) as e:
+            print(f"warning: skipping {os.path.join(d, f)}: {e}", file=sys.stderr)
+    frames = [x for x in frames if len(x) and "method" in x]
+    if not frames:
+        raise ValueError(f"no results in {d}")
     df = pd.concat(frames, ignore_index=True)
+    if "variant" not in df:
+        df["variant"] = ""
+    df["variant"] = df["variant"].fillna("")
     if "error" in df:
         bad = df[df["error"].notna()]
         df = df[df["error"].isna()]
     else:
         bad = df.iloc[:0]
+    if "own_obj" not in df:
+        df["own_obj"] = np.nan
     metrics = ["paper_W", "paper_TV", "paper_maxdev", "emd", "tv", "max_dev", "common_nll"]
     rows, curves = [], []
-    for (m, v), g in df.groupby(["method", "variant"]):
-        g = g.dropna(subset=["own_obj"])
+    keys = pd.concat([df[["method", "variant"]], bad[["method", "variant"]]]).drop_duplicates()
+    for m, v in keys.itertuples(index=False):
+        g = df[(df.method == m) & (df.variant == v)].dropna(subset=["own_obj"])
+        n_failed = int(((bad.method == m) & (bad.variant == v)).sum())
+        if g.empty:
+            rows.append({"method": m, "variant": v, "starts_ok": 0, "failed": n_failed,
+                         "not_converged": 0})
+            continue
         bo = g.loc[g.own_obj.idxmin()]
-        bc = g.loc[g.common_nll.idxmin()]
         rows.append({"method": m, "variant": v, "starts_ok": len(g),
-                     "failed": int(((bad.method == m) & (bad.variant == v)).sum()),
+                     "failed": n_failed,
                      "not_converged": int((~g["converged"].astype(bool)).sum()) if "converged" in g and g["converged"].notna().any() else 0,
                      **{f"best_own_{k}": bo[k] for k in metrics},
                      "best_own_structure": bo.get("structure", ""),

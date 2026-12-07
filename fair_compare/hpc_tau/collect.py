@@ -7,8 +7,13 @@ Writes into the results folder
   all_reports.csv  one row per case x method/variant (best by the method's own
                    objective, medians, CPU time, convergence counts)
   all_curves.csv   expected best-of-k for every case x method/variant
-  summary.csv      per group x n x method/variant: median over traces, and the
-                   share of traces on which the method has the lowest EMD
+  summary.csv      per group x n x method/variant: median over traces, the
+                   share of traces on which the method has the lowest EMD, and
+                   cases_ok (traces with at least one successful start),
+                   starts_ok, failed and not_converged counts
+
+A method whose starts all failed in a case appears with starts_ok = 0 (its
+metrics empty); the case is kept for the other methods.
 """
 import argparse
 import os
@@ -34,7 +39,11 @@ def main():
             continue
         try:
             rep, cur = build_report(d)
-        except ValueError:            # nothing finished yet in this case
+        except ValueError as e:       # nothing finished yet in this case
+            print(f"warning: no results in {name}: {e}", file=sys.stderr)
+            continue
+        except Exception as e:        # keep going; report the broken case
+            print(f"warning: skipping {name}: {type(e).__name__}: {e}", file=sys.stderr)
             continue
         for t in (rep, cur):
             t.insert(0, "n", int(m.group(3)))
@@ -51,6 +60,8 @@ def main():
     rep["wins_emd"] = rep.groupby(["group", "ix", "n"]).best_own_emd.transform("min") == rep.best_own_emd
     summ = rep.groupby(["group", "n", "label"]).agg(
         cases=("ix", "count"),
+        cases_ok=("starts_ok", lambda x: int((x > 0).sum())),
+        starts_ok=("starts_ok", "sum"),
         median_W=("best_own_paper_W", "median"),
         median_emd=("best_own_emd", "median"),
         median_tv=("best_own_tv", "median"),
