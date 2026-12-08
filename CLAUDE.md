@@ -113,6 +113,16 @@ histogram noise.
    ArrayTaskThrottle=`).
 3. `collect.py` writes `summary.csv`, `all_reports.csv` and `all_curves.csv`
    into the results folder.
+   `fair_compare/compare_gd.py` sets the baselines beside the GD numbers of the
+   manuscript (its Tables 1-2, built into the script). GD was scored against a
+   KDE with bandwidth **0.05** (`shape/challenge/run_PH_fit.py`), not 0.02 as
+   the `paper_*` columns here. The script re-scores each method's
+   own-objective winner from `fits/*.npz` against the 0.05 KDE (default
+   `--bw 0.05`) and averages the same way as the paper (mean EMD, TV, max
+   deviation over traces; fraction of traces with EMD < 0.01, a failed trace
+   counting as not below). Run it where the fits are (TAU):
+   `python compare_gd.py --results <results>` writes
+   `compare_gd_bw0.05.csv` and `rescored_bw0.05.csv`.
 4. Not yet requested, but already discussed with the user:
    * add the user's GD method as a fourth task type (same cores and the same metrics);
    * run a CF1-restricted GD ablation;
