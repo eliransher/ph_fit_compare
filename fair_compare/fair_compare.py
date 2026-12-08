@@ -107,8 +107,21 @@ ROW_COLS = {
 
 
 def append_row(path, row, kind):
-    pd.DataFrame([row]).reindex(columns=ROW_COLS[kind]).to_csv(
-        path, mode="a", header=not os.path.exists(path) or os.path.getsize(path) == 0, index=False)
+    cols = ROW_COLS[kind]
+    fresh = not os.path.exists(path) or os.path.getsize(path) == 0
+    if not fresh:
+        with open(path, encoding="utf-8") as f:
+            lines = f.readlines()
+        hdr = lines[0].rstrip("\r\n").split(",")
+        if hdr == cols[:-1]:
+            # file from before the fixed layout (all good rows, no error column):
+            # add the column to the header; the old rows just leave it empty
+            lines[0] = ",".join(cols) + "\n"
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.writelines(lines)
+        elif hdr != cols:
+            raise RuntimeError(f"{path} has an old mixed column layout; run hpc_tau/repair_csv.py first")
+    pd.DataFrame([row]).reindex(columns=cols).to_csv(path, mode="a", header=fresh, index=False)
 
 
 def done_starts(path):
