@@ -95,6 +95,32 @@ class Evaluator:
         return out
 
 
+# Every per-start CSV row is written with one fixed column layout (good and
+# failed starts alike), so a file whose first row is a failure stays readable.
+EV_COLS = ["common_nll", "paper_W", "paper_TV", "paper_maxdev", "emd", "tv", "max_dev", "fit_mean"]
+ROW_COLS = {
+    "spem": ["method", "variant", "start", "own_obj", "iter", "converged", "cpu_s", "wall_s",
+             "structure"] + EV_COLS + ["error"],
+    "okamura": ["method", "variant", "start", "own_obj", "llf", "iter", "converged", "cpu_s", "wall_s",
+                "structure"] + EV_COLS + ["error"],
+}
+
+
+def append_row(path, row, kind):
+    pd.DataFrame([row]).reindex(columns=ROW_COLS[kind]).to_csv(
+        path, mode="a", header=not os.path.exists(path) or os.path.getsize(path) == 0, index=False)
+
+
+def done_starts(path):
+    """Starts already in a per-start CSV (good or failed); tolerant of an empty file."""
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
+        return set()
+    try:
+        return set(pd.read_csv(path, on_bad_lines="skip", usecols=["start"]).start)
+    except (pd.errors.EmptyDataError, ValueError):
+        return set()
+
+
 def out_dir(a):
     d = os.path.join(a.results, f"{a.group}_{a.ix}_n{a.n}")
     os.makedirs(d, exist_ok=True)
@@ -189,7 +215,7 @@ def cmd_okamura(a):
     ev = Evaluator(trace)
     variant = a.model + ("_binned" if a.binned else "")
     path = os.path.join(out_dir(a), f"okamura_{variant}.csv")
-    done = set(pd.read_csv(path).start) if os.path.exists(path) else set()
+    done = done_starts(path)
     todo = [s for s in range(a.k) if s not in done]
     if a.binned:
         # the same bins as PhFit's binned likelihood (Target.from_samples)
@@ -222,7 +248,7 @@ def cmd_okamura(a):
             except Exception as e:                      # keep failures visible
                 row = {"method": "okamura", "variant": variant, "start": futs[fu],
                        "error": str(e)[-300:]}
-            pd.DataFrame([row]).to_csv(path, mode="a", header=not os.path.exists(path), index=False)
+            append_row(path, row, "okamura")
             print(f"okamura {a.model} {i + 1}/{len(todo)} start={row['start']} "
                   f"own={row.get('own_obj', float('nan')):.6f} W={row.get('paper_W', float('nan')):.5f} "
                   f"conv={row.get('converged')} cpu={row.get('cpu_s', float('nan')):.1f}s", flush=True)
@@ -268,7 +294,7 @@ def cmd_spem(a):
     np.savetxt(tpath, trace, fmt="%.17g")
     path = os.path.join(d, f"spem_{a.variant}.csv")
     fits, pending = {}, {}
-    done = set(pd.read_csv(path).start) if os.path.exists(path) else set()
+    done = done_starts(path)
     env = {**os.environ, "OMP_NUM_THREADS": "1"}
 
     def one(s):
@@ -283,6 +309,9 @@ def cmd_spem(a):
         if rc != 0:
             raise RuntimeError(f"rc={rc} {se[-300:]}")
         its = re.findall(r"Iteration (\d+): diff = \S+, logli = (\S+)", so)
+        if not its:                     # e.g. the initial guess has log-likelihood -inf
+            m0 = re.search(r"LogLi = (\S+)", so)
+            raise RuntimeError(f"no EM iterations (initial LogLi = {m0.group(1) if m0 else '?'})")
         al, A = parse_spem(outp)
         os.remove(outp)
         fits[s] = (al, A)
@@ -302,7 +331,7 @@ def cmd_spem(a):
             except Exception as e:
                 row = {"method": "spem", "variant": a.variant, "start": futs[fu],
                        "error": str(e)[-300:]}
-            pd.DataFrame([row]).to_csv(path, mode="a", header=not os.path.exists(path), index=False)
+            append_row(path, row, "spem")
             if (i + 1) % 25 == 0 or "error" in row:
                 print(f"spem {a.variant} {i + 1}/{len(todo)} last own={row.get('own_obj')} "
                       f"err={row.get('error', '')}", flush=True)
